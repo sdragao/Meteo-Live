@@ -1,0 +1,15 @@
+{
+  "name": "Meteo Live",
+  "short_name": "Meteo Live",
+  "description": "Radar meteorológico, vento, nuvens e temperatura.",
+  "lang": "pt-PT",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#071b33",
+  "theme_color": "#071b33",
+  "icons": [
+    {"src":"./icons/meteo-live.svg","sizes":"any","type":"image/svg+xml","purpose":"any maskable"}
+  ]
+}
