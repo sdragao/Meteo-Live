@@ -38,7 +38,9 @@ jobs:
       - name: Criar projeto Android
         run: |
           mkdir -p www
-          printf '<!doctype html><html lang="pt-PT"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head><body></body></html>' > www/index.html
+          cp index.html manifest.webmanifest www/
+          cp -r icons www/
+          cp sw.js www/
           npm init -y
           npm install @capacitor/core@6.2.1 @capacitor/android@6.2.1
           npm install --save-dev @capacitor/cli@6.2.1
@@ -47,11 +49,7 @@ jobs:
           {
             "appId": "pt.pt.meteolive",
             "appName": "Meteo Live",
-            "webDir": "www",
-            "server": {
-              "url": "https://sdragao.github.io/Meteo-Live/",
-              "cleartext": false
-            }
+            "webDir": "www"
           }
           EOF
           npx cap add android
