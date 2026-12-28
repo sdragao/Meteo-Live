@@ -3,8 +3,8 @@ name: Construir APK Meteo Live
 on:
   workflow_dispatch:
   push:
-    paths:
-      - ".github/workflows/android-apk.yml"
+    branches:
+      - main
 
 permissions:
   contents: read
