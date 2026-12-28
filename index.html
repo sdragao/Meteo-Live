@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="pt-PT">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#071b33">
+  <meta name="description" content="Meteo Live — radar meteorológico, vento, nuvens e temperatura em direto.">
+  <title>Meteo Live</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./icons/meteo-live.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="./icons/meteo-live.svg">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <style>
+    :root{color-scheme:dark;--bg:#071b33;--panel:#102b49;--muted:#a9bfd5;--accent:#36c5f0;--line:#254563}
+    *{box-sizing:border-box}body{margin:0;background:var(--bg);color:#f4f8fc;font:15px system-ui,-apple-system,Segoe UI,sans-serif}
+    header{padding:14px 16px 10px;display:flex;align-items:center;gap:12px;background:#061528;position:sticky;top:0;z-index:20}
+    .logo{width:42px;height:42px}h1{font-size:21px;margin:0;font-weight:750;letter-spacing:.2px}.sub{color:var(--muted);font-size:12px}
+    main{max-width:1100px;margin:auto;padding:12px}
+    .weather{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+    .tile{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px}
+    .tile small{color:var(--muted)}.value{font-size:25px;font-weight:750;margin-top:3px}
+    .toolbar{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+    button{border:1px solid #42627e;border-radius:999px;background:#102b49;color:#eaf5ff;padding:10px 14px;font-weight:650}
+    button.active{background:var(--accent);border-color:var(--accent);color:#052038}
+    .mapwrap{height:min(64vh,650px);min-height:380px;border:1px solid var(--line);border-radius:16px;overflow:hidden;background:#102b49;position:relative}
+    #map{height:100%;width:100%}.mapnote{font-size:12px;color:var(--muted);margin:8px 3px}
+    .location{margin-left:auto}.status{font-size:12px;color:var(--muted);margin-top:8px}
+    footer{text-align:center;color:var(--muted);font-size:11px;padding:18px}
+    @media(min-width:650px){.weather{grid-template-columns:repeat(4,1fr)}}
+  </style>
+</head>
+<body>
+<header>
+  <img class="logo" src="./icons/meteo-live.svg" alt="Meteo Live">
+  <div><h1>Meteo Live</h1><div class="sub">O tempo, em direto</div></div>
+  <button class="location" id="locate">◎ A minha localização</button>
+</header>
+<main>
+  <section class="weather" aria-live="polite">
+    <div class="tile"><small>Localização</small><div class="value" id="place" style="font-size:17px">A obter…</div></div>
+    <div class="tile"><small>Temperatura</small><div class="value" id="temperature">—</div></div>
+    <div class="tile"><small>Vento</small><div class="value" id="wind">—</div></div>
+    <div class="tile"><small>Humidade</small><div class="value" id="humidity">—</div></div>
+  </section>
+  <div class="toolbar" aria-label="Camadas meteorológicas">
+    <button class="active" data-layer="rain">🌧️ Chuva</button>
+    <button data-layer="wind">💨 Vento</button>
+    <button data-layer="clouds">☁️ Nuvens</button>
+    <button data-layer="temp">🌡️ Temperatura</button>
+    <button id="refresh">↻ Atualizar</button>
+  </div>
+  <section class="mapwrap"><div id="map"></div></section>
+  <div class="mapnote">Seleciona uma camada para mudar o mapa meteorológico. Podes deslocar e ampliar o mapa normalmente.</div>
+  <div class="status" id="status">A carregar mapa meteorológico…</div>
+</main>
+<footer>Meteo Live · Dados meteorológicos Open-Meteo / Windy · Mapa © OpenStreetMap</footer>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+(() => {
+  const defaultPoint = [41.1336, -8.6174];
+  let point = defaultPoint;
+  let activeLayer = 'rain';
+  const map = L.map('map', {zoomControl:true}).setView(point, 7);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom:19, attribution:'© OpenStreetMap'
+  }).addTo(map);
+  let weatherFrame;
+  const frame = document.createElement('iframe');
+  frame.title = 'Mapa meteorológico Meteo Live';
+  frame.allow = 'fullscreen';
+  frame.referrerPolicy = 'no-referrer-when-downgrade';
+  frame.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;border:0;z-index:500;background:#102b49';
+  document.getElementById('map').appendChild(frame);
+  function setFrame() {
+    const [lat, lon] = point;
+    const overlay = activeLayer;
+    frame.src = 'https://embed.windy.com/embed2.html?lat=' + lat + '&lon=' + lon +
+      '&detailLat=' + lat + '&detailLon=' + lon +
+      '&width=650&height=450&zoom=6&level=surface&overlay=' + overlay +
+      '&product=ecmwf&menu=&message=true&marker=true&calendar=now&pressure=true&type=map&location=coordinates&detail=true&metricWind=km%2Fh&metricTemp=%C2%B0C';
+    document.getElementById('status').textContent = 'Camada ativa: ' + ({rain:'Chuva / radar',wind:'Vento',clouds:'Nuvens',temp:'Temperatura'}[overlay]) + '.';
+  }
+  async function loadWeather() {
+    const [lat, lon] = point;
+    document.getElementById('status').textContent = 'A atualizar condições meteorológicas…';
+    try {
+      const url = 'https://api.open-meteo.com/v1/forecast?latitude=' + lat + '&longitude=' + lon +
+        '&current=temperature_2m,relative_humidity_2m,wind_speed_10m,wind_direction_10m&timezone=auto';
+      const response = await fetch(url);
+      if (!response.ok) throw new Error('Serviço meteorológico indisponível');
+      const data = await response.json();
+      document.getElementById('temperature').textContent = Math.round(data.current.temperature_2m) + ' °C';
+      document.getElementById('wind').textContent = Math.round(data.current.wind_speed_10m) + ' km/h';
+      document.getElementById('humidity').textContent = data.current.relative_humidity_2m + ' %';
+      document.getElementById('place').textContent = lat.toFixed(2) + ', ' + lon.toFixed(2);
+      document.getElementById('status').textContent = 'Atualizado às ' + new Date().toLocaleTimeString('pt-PT',{hour:'2-digit',minute:'2-digit'}) + '.';
+    } catch (e) {
+      document.getElementById('status').textContent = 'Não foi possível atualizar os dados. Verifica a ligação à internet.';
+    }
+  }
+  function changeLayer(layer) {
+    activeLayer = layer;
+    document.querySelectorAll('[data-layer]').forEach(b => b.classList.toggle('active', b.dataset.layer === layer));
+    setFrame();
+  }
+  document.querySelectorAll('[data-layer]').forEach(b => b.addEventListener('click', () => changeLayer(b.dataset.layer)));
+  document.getElementById('refresh').addEventListener('click', () => { setFrame(); loadWeather(); });
+  document.getElementById('locate').addEventListener('click', () => {
+    if (!navigator.geolocation) { alert('Este dispositivo não disponibiliza localização.'); return; }
+    document.getElementById('status').textContent = 'A obter a tua localização…';
+    navigator.geolocation.getCurrentPosition(pos => {
+      point = [pos.coords.latitude, pos.coords.longitude];
+      map.setView(point, 8);
+      setFrame(); loadWeather();
+    }, () => { document.getElementById('status').textContent = 'Não foi possível obter a localização. Autoriza o acesso à localização.'; },
+    {enableHighAccuracy:true,timeout:12000});
+  });
+  map.on('moveend', () => {
+    const c = map.getCenter();
+    point = [c.lat,c.lng];
+    setFrame(); loadWeather();
+  });
+  setFrame(); loadWeather();
+  if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(()=>{}));
+})();
+</script>
+</body>
+</html>
